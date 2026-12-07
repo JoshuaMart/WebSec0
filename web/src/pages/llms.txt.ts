@@ -1,5 +1,9 @@
 import type { APIRoute } from 'astro';
 
+// PUBLIC_CONTENT_LLMS_URL optionally links the llms.txt of content hosted
+// outside this repository (guides) on the same origin.
+const contentLlms = import.meta.env.PUBLIC_CONTENT_LLMS_URL;
+
 export const GET: APIRoute = ({ site }) =>
   new Response(
     `# WebSec0
@@ -21,6 +25,13 @@ Reports are configuration assessments, not proof of exploitability or a guarante
 - [API contract](https://raw.githubusercontent.com/JoshuaMart/WebSec0/main/skills/websec0/references/api.md): Request fields, response envelopes and errors.
 - [Report interpretation](https://raw.githubusercontent.com/JoshuaMart/WebSec0/main/skills/websec0/references/interpretation.md): Grades, findings and remediation guidance.
 - [Email observations](https://raw.githubusercontent.com/JoshuaMart/WebSec0/main/skills/websec0/references/email.md): SPF and DMARC results and limitations.
-`,
+` +
+      (contentLlms
+        ? `
+## Guides
+
+- [Remediation guides](${contentLlms}): How to fix each finding, with tested Nginx, Apache, Caddy and Traefik configurations.
+`
+        : ''),
     { headers: { 'Content-Type': 'text/plain; charset=utf-8' } },
   );

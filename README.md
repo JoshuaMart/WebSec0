@@ -155,6 +155,9 @@ frontend:
 - **Extra sitemap.** Set `PUBLIC_CONTENT_SITEMAP_URL` at build time to add a
   second `Sitemap:` line to `robots.txt`, or serve your own `robots.txt`
   through `static_overlay_dir`.
+- **Guides in `llms.txt`.** Set `PUBLIC_CONTENT_LLMS_URL` at build time to the
+  `llms.txt` of your guides (for example `https://example.org/guides/llms.txt`)
+  to add a Guides section to the scanner's `llms.txt`.
 - **Indexing.** The homepage is indexable. Report pages are `noindex` and left
   out of the sitemap.
 
