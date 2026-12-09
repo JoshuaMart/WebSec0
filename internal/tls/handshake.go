@@ -26,6 +26,8 @@ type handshakeOpts struct {
 	MinVersion   uint16
 	MaxVersion   uint16
 	CipherSuites []uint16
+	// CurvePreferences, when set, limits the offered key exchange groups.
+	CurvePreferences []stdtls.CurveID
 }
 
 // probeSeq identifies handshakes in logs enabled by log.debug_handshakes.
@@ -80,6 +82,7 @@ func attemptHandshake(ctx context.Context, target *safehttp.Target, opts handsha
 		MinVersion:         opts.MinVersion,
 		MaxVersion:         opts.MaxVersion,
 		CipherSuites:       opts.CipherSuites,
+		CurvePreferences:   opts.CurvePreferences,
 	}
 
 	tlsConn := stdtls.Client(rawConn, cfg)

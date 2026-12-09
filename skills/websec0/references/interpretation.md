@@ -25,8 +25,9 @@ alphabet, best to worst: `A+ A B C D E F T`.
 
 `T` is reserved for certificate-trust failures (expired, self-signed,
 hostname mismatch, untrusted chain). It is ranked below `F` because the
-certificate could not be trusted. Other observations remain useful; `T` does
-not invalidate the report itself. An incomplete chain, where the server omits
+certificate could not be trusted. From 15 March 2027 it also applies to a
+chain with an ECDSA P-256 CA key, which Chrome stops trusting on that date.
+Other observations remain useful; `T` does not invalidate the report itself. An incomplete chain, where the server omits
 an intermediate that its certificate's AIA URL supplies, is not a trust
 failure: it caps the grade at B.
 
@@ -55,6 +56,7 @@ Grade caps (the worst applicable grade wins):
 | Observation                                  | Grade cap |
 |----------------------------------------------|-----------|
 | Expired, self-signed, mismatched or untrusted chain                      | **T**     |
+| ECDSA P-256 CA key in the chain (`p256_cas`), from 15 March 2027         | **T**     |
 | Chain validates only with a fetched intermediate (`incomplete`)          | **B**     |
 | SSL 2.0 or 3.0 offered                       | **F**     |
 | RC4 / anonymous / export cipher offered      | **F**     |
@@ -117,6 +119,9 @@ not recoverable), TLS A+ is unreachable even at a perfect score.
 - `tls.cipher_preference`: `"server"` | `"client"` | `""`.
 - `tls.certificate_chain`: leaf-to-root certs with `step`, `cn`, `issuer`,
   `not_before`, `not_after`, `days_left`, `key_alg`, `sig_alg`, `san[]`.
+  `key_bits` is the public key size and `key_curve` the NIST curve of an
+  ECDSA key (`P-256`, `P-384`, `P-521`); both are omitted when unknown or in
+  older reports.
 - `tls.chain_trust`: `trusted` | `incomplete` | `expired` | `self_signed` |
   `hostname_mismatch` | `untrusted` | `no_chain` | `""`. The four explicit
   trust failures cap the grade at T; `no_chain` and empty values mean the
@@ -142,7 +147,24 @@ not recoverable), TLS A+ is unreachable even at a perfect score.
   there is no responder to staple from, as with Let's Encrypt certificates
   issued since May 2025. Omitted when no leaf was captured or in older
   reports; that means unknown, not absent. Informational only, like stapling.
+- `tls.p256_cas`: names of the CA certificates (intermediates,
+  cross-certificates or root, never the leaf) with an ECDSA P-256 key on the
+  chain. The Chrome Root Program stops trusting such chains on 15 March 2027,
+  whatever the leaf's own key. WebSec0 reads the chains that verified,
+  including a fetched missing intermediate: if one verified chain avoids
+  P-256 CA keys the list is empty, otherwise it names the first chain's P-256
+  CAs. Without a verified chain it inspects the served CA certificates. `[]`
+  means none was found; `null` or an absent field means no chain was captured
+  or an older report. Before 15 March 2027 the finding is a warning; from
+  that date it caps the grade at T. A trust store other than Chrome's may
+  build a different chain.
 - `tls.session_resumption`: `supported` | `not_supported` | `""`.
+- `tls.post_quantum_kx`: `supported` | `not_supported` | `""`. Whether a
+  TLS 1.3 handshake that offers only the hybrid `X25519MLKEM768` group
+  succeeds. `not_supported` means the server refused it with a TLS alert. An
+  empty value means TLS 1.3 was not offered, the probe was skipped after a
+  block, or the outcome was inconclusive (timeout or reset). Informational
+  only; no grade impact.
 - `tls.handshake_scts`: `{count, log_ids, unparsed_count}`, from the TLS
   extension only. Omitted if the certificate handshake was unavailable (or
   in older reports); `count: 0` means no SCTs were observed via that extension.
@@ -210,6 +232,7 @@ report. Unknown IDs do not invalidate the original finding.
 | `headers.core` | Prefix `headers.` and replace hyphens in the header name with underscores; verify the ID exists. |
 | Protocol rows | Map the name explicitly: `SSL 2.0` → `tls.protocol.sslv2`, `SSL 3.0` → `tls.protocol.sslv3`, `TLS 1.0` … `TLS 1.3` → `tls.protocol.tls10` … `tls.protocol.tls13`. |
 | Chain trust outcomes | Match `tls.chain.incomplete`, `tls.chain.expired`, `tls.chain.self_signed`, `tls.chain.hostname_mismatch` or `tls.chain.untrusted` to the observed `chain_trust`. |
+| P-256 CA keys and post-quantum key exchange | A non-empty `tls.p256_cas` matches `tls.chain.p256_ca`; `tls.post_quantum_kx: not_supported` matches `tls.cipher.no_post_quantum_kx`. |
 | Cipher and additional-header observations | Match the observed condition to a relevant catalog entry; there is no universal ID conversion. |
 
 Protocol, cipher and header rows have no `id` field. A catalog entry's existence

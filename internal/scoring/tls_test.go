@@ -343,3 +343,24 @@ func TestHSTSStrong(t *testing.T) {
 		}
 	}
 }
+
+func TestTLSFinal_P256CADistrust(t *testing.T) {
+	cases := []struct {
+		name string
+		cas  []string
+		at   time.Time
+		want scan.Grade
+	}{
+		{"before the distrust date", []string{"WE1"}, ChromeP256Distrust.Add(-time.Second), scan.GradeAPlus},
+		{"from the distrust date", []string{"WE1"}, ChromeP256Distrust, scan.GradeT},
+		{"no P-256 CA", []string{}, ChromeP256Distrust.AddDate(1, 0, 0), scan.GradeAPlus},
+		{"no chain", nil, ChromeP256Distrust.AddDate(1, 0, 0), scan.GradeAPlus},
+	}
+	for _, c := range cases {
+		r := strongTLS13()
+		r.P256CAs = c.cas
+		if _, grade := TLSFinalAt(r, strongHSTSHeaders(), c.at); grade != c.want {
+			t.Errorf("%s: got %s, want %s", c.name, grade, c.want)
+		}
+	}
+}

@@ -62,9 +62,13 @@ func Probe(ctx context.Context, target *safehttp.Target, opts Options) *scan.TLS
 
 	var cipherPref scan.CipherPreference
 	var resumption scan.SessionResumption
+	var pqkx scan.PostQuantumKX
 	if !bd.Triggered() {
 		cipherPref = detectCipherPreference(ctx, target)
 		resumption = detectSessionResumption(ctx, target)
+		if offered(protocols, "TLS 1.3") {
+			pqkx = detectPostQuantumKX(ctx, target)
+		}
 	}
 
 	status := scan.TLSScanStatusComplete
@@ -83,12 +87,14 @@ func Probe(ctx context.Context, target *safehttp.Target, opts Options) *scan.TLS
 		CipherPreference:  cipherPref,
 		CertificateChain:  cert.chain,
 		ChainTrust:        cert.trust,
+		P256CAs:           cert.p256CAs,
 		OCSPStapling:      cert.stapled,
 		OCSPStatus:        cert.ocspStatus,
 		OCSPResponder:     cert.ocspResponder,
 		HandshakeSCTs:     cert.handshakeSCTs,
 		CertificateSCTs:   cert.certificateSCTs,
 		SessionResumption: resumption,
+		PostQuantumKX:     pqkx,
 		ScanStatus:        status,
 	}
 }

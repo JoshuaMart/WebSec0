@@ -24,6 +24,10 @@ export type Certificate = {
   not_after: string;
   days_left: number;
   key_alg: string;
+  /** Public key size in bits. Absent: unknown, or an older report. */
+  key_bits?: number;
+  /** NIST curve of an ECDSA key, such as "P-256". */
+  key_curve?: string;
   sig_alg: string;
   serial: string;
   sha256: string;
@@ -69,6 +73,8 @@ export type TLSReport = {
   cipher_preference?: 'server' | 'client' | '';
   certificate_chain: Certificate[];
   chain_trust: string;
+  /** CAs with an ECDSA P-256 key on the chain. Absent or null: not assessed. */
+  p256_cas?: string[] | null;
   ocsp_stapling: boolean;
   ocsp_status?: string;
   /** Leaf lists an OCSP URL. Absent: no leaf captured, or an older report. */
@@ -76,6 +82,7 @@ export type TLSReport = {
   handshake_scts?: SCTSummary;
   certificate_scts?: CertificateSCTs;
   session_resumption?: string;
+  post_quantum_kx?: 'supported' | 'not_supported' | '';
   vulnerabilities: Vuln[];
   scan_status?: TLSScanStatus;
 };

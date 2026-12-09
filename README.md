@@ -27,7 +27,7 @@ binary with its web interface built in.
 
 | Area | Checks | Result |
 | --- | --- | --- |
-| TLS | Protocols (SSLv2 to TLS 1.3), cipher suites, certificate chain and expiry, OCSP stapling, known weaknesses | TLS grade |
+| TLS | Protocols (SSLv2 to TLS 1.3), cipher suites, certificate chain and expiry, P-256 CA keys distrusted by Chrome, post-quantum key exchange, OCSP stapling, known weaknesses | TLS grade |
 | HTTP headers | HSTS, CSP, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy, plus cookies, CORS and cross-origin policies | Headers grade |
 | Other signals | `security.txt`, `robots.txt` | Informational |
 | Email | SPF and DMARC records, for registrable domains and their `www` | Informational |
