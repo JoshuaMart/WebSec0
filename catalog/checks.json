@@ -134,6 +134,18 @@
       }
     },
     {
+      "id": "tls.chain.p256_ca",
+      "category": "tls.chain",
+      "title": "P-256 CA key in the certificate chain",
+      "severity_when_fail": "warn",
+      "score_impact": "Caps TLS grade at T from 15 March 2027, when Chrome stops trusting the chain; a warning before",
+      "remediation": {
+        "summary": "Replace the certificate with one issued from a CA chain whose intermediates and root use P-384 or RSA keys. Your own certificate's key is not what triggers the distrust. With acme.sh, whose default CA issues ECDSA certificates from a P-256 intermediate, switch to Let's Encrypt and reissue. Behind a CDN, the provider chooses the edge certificate.",
+        "example_stack": "shell",
+        "example_snippet": "acme.sh --set-default-ca --server letsencrypt\nacme.sh --issue -d example.com -w /var/www/html --keylength ec-384 --force"
+      }
+    },
+    {
       "id": "tls.cipher.no_pfs",
       "category": "tls.cipher",
       "title": "No forward-secrecy cipher offered",
@@ -191,6 +203,18 @@
         "summary": "Remove anonymous suites (DH_anon, ECDH_anon). They provide no authentication.",
         "example_stack": "nginx",
         "example_snippet": "ssl_ciphers ECDHE+AESGCM:ECDHE+CHACHA20:!aNULL:!eNULL;"
+      }
+    },
+    {
+      "id": "tls.cipher.no_post_quantum_kx",
+      "category": "tls.cipher",
+      "title": "No post-quantum key exchange",
+      "severity_when_fail": "info",
+      "score_impact": "None — informational",
+      "remediation": {
+        "summary": "Offer the hybrid X25519MLKEM768 group on TLS 1.3. Nginx and Apache offer it by default when built with OpenSSL 3.5 or later, unless an explicit group list such as ssl_ecdh_curve leaves it out; Caddy and Traefik offer it by default.",
+        "example_stack": "nginx",
+        "example_snippet": "ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1:secp384r1;"
       }
     },
     {

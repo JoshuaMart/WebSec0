@@ -2,18 +2,29 @@ package scoring
 
 import (
 	"strings"
+	"time"
 
 	"github.com/JoshuaMart/websec0/internal/headers"
 	"github.com/JoshuaMart/websec0/internal/scan"
 )
 
-// TLSFinal combines the four sub-scores via the formula, applies
+// ChromeP256Distrust is when Chrome stops trusting certificate chains with
+// an ECDSA P-256 CA key (Chrome Root Program, announced 3 December 2026).
+var ChromeP256Distrust = time.Date(2027, time.March, 15, 0, 0, 0, 0, time.UTC)
+
+// TLSFinal grades t as of now. See TLSFinalAt.
+func TLSFinal(t *scan.TLSReport, h *scan.HeadersReport) (scan.TLSScores, scan.Grade) {
+	return TLSFinalAt(t, h, time.Now())
+}
+
+// TLSFinalAt combines the four sub-scores via the formula, applies
 // trust/protocol/cipher floors and finally enforces the strong-HSTS
 // requirement for A+. A nil HeadersReport caps the grade at A even when
-// the score would otherwise reach A+ (HSTS is unknown).
+// the score would otherwise reach A+ (HSTS is unknown). at decides whether
+// Chrome's P-256 CA distrust is in force.
 //
 //	final = (cert × 0.30) + (((proto + kx + cipher) / 3) × 0.70)
-func TLSFinal(t *scan.TLSReport, h *scan.HeadersReport) (scan.TLSScores, scan.Grade) {
+func TLSFinalAt(t *scan.TLSReport, h *scan.HeadersReport, at time.Time) (scan.TLSScores, scan.Grade) {
 	cert := CertificateScore(t)
 	proto := ProtocolSupportScore(t)
 	kx := KeyExchangeScore(t)
@@ -37,6 +48,7 @@ func TLSFinal(t *scan.TLSReport, h *scan.HeadersReport) (scan.TLSScores, scan.Gr
 
 	grade := TLSThresholds.Grade(final)
 	grade = Worst(grade, trustFloor(t.ChainTrust))
+	grade = Worst(grade, p256Floor(t.P256CAs, at))
 	grade = Worst(grade, protocolFloor(t.Protocols))
 	grade = Worst(grade, cipherFloor(t.Ciphers))
 
@@ -57,6 +69,15 @@ func trustFloor(trust scan.ChainTrust) scan.Grade {
 		// Browsers usually repair a missing intermediate, but stricter TLS
 		// clients reject the chain.
 		return scan.GradeB
+	}
+	return scan.GradeAPlus
+}
+
+// p256Floor caps the grade at T once Chrome no longer trusts chains with a
+// P-256 CA key. Before that date the finding is a warning only.
+func p256Floor(cas []string, at time.Time) scan.Grade {
+	if len(cas) > 0 && !at.Before(ChromeP256Distrust) {
+		return scan.GradeT
 	}
 	return scan.GradeAPlus
 }

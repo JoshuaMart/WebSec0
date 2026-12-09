@@ -40,6 +40,7 @@ export function tlsGradeCap(tls?: TLSReport): string {
       ),
       'certificate chain does not validate',
     ],
+    ['T', !!tls.p256_cas?.length, 'Chrome distrusts a P-256 CA in the chain'],
     ['F', offered.has('SSL 2.0') || offered.has('SSL 3.0'), 'SSL offered'],
     [
       'F',

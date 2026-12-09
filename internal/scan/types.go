@@ -76,20 +76,27 @@ type Result struct {
 // CipherPreference (server vs client), session-resumption support, and
 // the derived vulnerability findings.
 type TLSReport struct {
-	Grade             Grade                  `json:"grade"`
-	Scores            TLSScores              `json:"scores"`
-	Protocols         []ProtocolSupport      `json:"protocols"`
-	Ciphers           []Cipher               `json:"ciphers"`
-	CipherPreference  CipherPreference       `json:"cipher_preference,omitempty"`
-	CertificateChain  []Certificate          `json:"certificate_chain"`
-	ChainTrust        ChainTrust             `json:"chain_trust"`
-	OCSPStapling      bool                   `json:"ocsp_stapling"`
-	OCSPStatus        OCSPStatus             `json:"ocsp_status,omitempty"`
-	OCSPResponder     *bool                  `json:"ocsp_responder,omitempty"` // Leaf lists an OCSP URL (AIA id-ad-ocsp); nil when no leaf was captured.
-	HandshakeSCTs     *SCTSummary            `json:"handshake_scts,omitempty"`
-	CertificateSCTs   *CertificateSCTs       `json:"certificate_scts,omitempty"`
-	SessionResumption SessionResumption      `json:"session_resumption,omitempty"`
-	Vulnerabilities   []VulnerabilityFinding `json:"vulnerabilities"`
+	Grade            Grade             `json:"grade"`
+	Scores           TLSScores         `json:"scores"`
+	Protocols        []ProtocolSupport `json:"protocols"`
+	Ciphers          []Cipher          `json:"ciphers"`
+	CipherPreference CipherPreference  `json:"cipher_preference,omitempty"`
+	CertificateChain []Certificate     `json:"certificate_chain"`
+	ChainTrust       ChainTrust        `json:"chain_trust"`
+	// P256CAs names the CA certificates with an ECDSA P-256 key on the
+	// chain. Chrome distrusts such chains from 15 March 2027. Empty when
+	// the chain has none; nil when no chain was captured.
+	P256CAs           []string          `json:"p256_cas"`
+	OCSPStapling      bool              `json:"ocsp_stapling"`
+	OCSPStatus        OCSPStatus        `json:"ocsp_status,omitempty"`
+	OCSPResponder     *bool             `json:"ocsp_responder,omitempty"` // Leaf lists an OCSP URL (AIA id-ad-ocsp); nil when no leaf was captured.
+	HandshakeSCTs     *SCTSummary       `json:"handshake_scts,omitempty"`
+	CertificateSCTs   *CertificateSCTs  `json:"certificate_scts,omitempty"`
+	SessionResumption SessionResumption `json:"session_resumption,omitempty"`
+	// PostQuantumKX reports whether a TLS 1.3 handshake offering only the
+	// hybrid X25519MLKEM768 group succeeds. Informational only.
+	PostQuantumKX   PostQuantumKX          `json:"post_quantum_kx,omitempty"`
+	Vulnerabilities []VulnerabilityFinding `json:"vulnerabilities"`
 	// ScanStatus signals whether the TLS probe ran to completion. Empty
 	// (omitempty) preserves the legacy payload shape for healthy scans;
 	// "partial_blocked" tells consumers that the target stopped responding
@@ -150,6 +157,16 @@ const (
 	SessionResumptionNotSupported SessionResumption = "not_supported"
 )
 
+// PostQuantumKX reports support for the X25519MLKEM768 key exchange.
+type PostQuantumKX string
+
+// PostQuantumKX values. Unknown covers an untested or inconclusive probe.
+const (
+	PostQuantumKXUnknown      PostQuantumKX = ""
+	PostQuantumKXSupported    PostQuantumKX = "supported"
+	PostQuantumKXNotSupported PostQuantumKX = "not_supported"
+)
+
 // ChainTrust enumerates the outcome of certificate-chain validation.
 type ChainTrust string
 
@@ -204,6 +221,8 @@ type Certificate struct {
 	NotAfter   time.Time `json:"not_after"`
 	DaysLeft   int       `json:"days_left"`
 	KeyAlg     string    `json:"key_alg"`
+	KeyBits    int       `json:"key_bits,omitempty"`  // Public key size; 0 when unknown.
+	KeyCurve   string    `json:"key_curve,omitempty"` // NIST curve of an ECDSA key, such as "P-256".
 	SigAlg     string    `json:"sig_alg"`
 	Serial     string    `json:"serial"`
 	SHA256     string    `json:"sha256"`

@@ -10,6 +10,7 @@ import {
   type Highlight,
 } from './report-highlights.ts';
 import { tlsGradeCap } from './report-grade.ts';
+import { chromeDistrusts, isP256CA, keyLabel } from './report-keys.ts';
 import { certificateSCTSummary, sctSummary } from './report-scts.ts';
 import type {
   Severity,
@@ -222,7 +223,10 @@ function Header({ data }: { data: ScanResult }) {
         <p class="report-eyebrow">Website security report</p>
         <h1 class="h-title">
           {data.host}
-          <TrustPill trust={data.tls?.chain_trust} />
+          <TrustPill
+            trust={data.tls?.chain_trust}
+            distrusted={chromeDistrusts(data.tls)}
+          />
         </h1>
         <div class="h-meta">
           <div>
@@ -266,8 +270,21 @@ function Header({ data }: { data: ScanResult }) {
   );
 }
 
-function TrustPill({ trust }: { trust?: string }) {
+function TrustPill({
+  trust,
+  distrusted,
+}: {
+  trust?: string;
+  distrusted?: boolean;
+}) {
   if (!trust || trust === '') return null;
+  if (distrusted)
+    return (
+      <span class="pill bad">
+        <span class="dot" />
+        Distrusted by Chrome
+      </span>
+    );
   if (trust === 'no_chain')
     return <span class="pill info">Trust not assessed</span>;
   if (trust === 'trusted')
@@ -331,7 +348,7 @@ export function GradePanel({ data }: { data: ScanResult }) {
           score={tlsScore}
           sub={
             data.tls
-              ? `${tlsScore}/100 · ${prettyTrust(data.tls.chain_trust) || 'Trust not assessed'}`
+              ? `${tlsScore}/100 · ${chromeDistrusts(data.tls) ? 'Distrusted by Chrome' : prettyTrust(data.tls.chain_trust)}`
               : 'TLS assessment unavailable'
           }
           note={tlsCap && <span class="pill warn">{tlsCap}</span>}
@@ -561,6 +578,12 @@ function gradeColorVar(grade: string): string {
   return 'var(--muted-2)';
 }
 
+function postQuantumLabel(kx?: string): string {
+  if (kx === 'supported') return 'X25519MLKEM768';
+  if (kx === 'not_supported') return 'Not supported';
+  return 'Not assessed';
+}
+
 function prettyTrust(trust?: string): string {
   if (!trust || trust === 'no_chain') return 'Trust not assessed';
   if (trust === 'trusted') return 'Browser-trusted';
@@ -748,7 +771,11 @@ export function TabPanel({
               <dl class="connection-facts">
                 <div>
                   <dt>Certificate trust</dt>
-                  <dd>{prettyTrust(data.tls.chain_trust)}</dd>
+                  <dd>
+                    {chromeDistrusts(data.tls)
+                      ? 'Distrusted by Chrome (P-256 CA key)'
+                      : prettyTrust(data.tls.chain_trust)}
+                  </dd>
                 </div>
                 <div>
                   <dt>OCSP stapling</dt>
@@ -766,6 +793,10 @@ export function TabPanel({
                     {data.tls.session_resumption?.replace(/_/g, ' ') ||
                       'Not assessed'}
                   </dd>
+                </div>
+                <div>
+                  <dt>Post-quantum key exchange</dt>
+                  <dd>{postQuantumLabel(data.tls.post_quantum_kx)}</dd>
                 </div>
               </dl>
             </div>
@@ -960,6 +991,10 @@ function Overview({
                 </div>
                 <div class="k">Session resumption</div>
                 <div class="v">{tls?.session_resumption || '—'}</div>
+                <div class="k">Post-quantum KX</div>
+                <div class="v">
+                  {tls ? postQuantumLabel(tls.post_quantum_kx) : '—'}
+                </div>
               </div>
             </div>
           </div>
@@ -1002,7 +1037,7 @@ function CertificateValidityCard({ cert }: { cert: Certificate }) {
       <div class="card-body">
         <div class="validity-identity">
           <span class="mono">{cert.cn || '(no CN)'}</span>
-          <span class="mono muted">{cert.key_alg}</span>
+          <span class="mono muted">{keyLabel(cert)}</span>
         </div>
         <div
           class={`bar ${level}`}
@@ -1055,13 +1090,20 @@ function CertificateTab({ chain }: { chain: Certificate[] }) {
                   </div>
                 </div>
                 <div class="cert-meta">
-                  <span class="pill">
-                    <span
-                      class="dot"
-                      style={{ background: 'var(--muted-2)' }}
-                    />
-                    {c.key_alg.split(' ')[0] || c.key_alg}
-                  </span>
+                  {isP256CA(c) ? (
+                    <span class="pill warn" title="Chrome distrusts P-256 CA keys from 15 March 2027">
+                      <span class="dot" />
+                      {keyLabel(c)}
+                    </span>
+                  ) : (
+                    <span class="pill">
+                      <span
+                        class="dot"
+                        style={{ background: 'var(--muted-2)' }}
+                      />
+                      {keyLabel(c)}
+                    </span>
+                  )}
                   {c.days_left < 0 ? (
                     <span class="pill bad">
                       <span class="dot" />
@@ -1100,7 +1142,7 @@ function CertificateTab({ chain }: { chain: Certificate[] }) {
                   <div class="k">Valid until</div>
                   <div class="v">{c.not_after.slice(0, 10)}</div>
                   <div class="k">Key algorithm</div>
-                  <div class="v">{c.key_alg}</div>
+                  <div class="v">{keyLabel(c)}</div>
                   <div class="k">Signature algorithm</div>
                   <div class="v">{c.sig_alg}</div>
                   <div class="k">Serial</div>

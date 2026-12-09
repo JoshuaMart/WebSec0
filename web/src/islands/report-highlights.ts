@@ -6,6 +6,7 @@ import type {
   CustomFinding,
   ScanResult,
 } from './report-types.ts';
+import { chromeDistrusts, keyLabel } from './report-keys.ts';
 
 export function statusSev(status: Status): Severity {
   if (status === 'pass') return 'good';
@@ -115,6 +116,20 @@ function cipherHighlights(tls?: TLSReport): Highlight[] {
     });
   }
 
+  if (tls.post_quantum_kx === 'supported') {
+    out.push({
+      title: 'Post-quantum key exchange',
+      body: 'TLS 1.3 negotiates X25519MLKEM768, which protects recorded traffic against decryption by a future quantum computer.',
+      level: 'good',
+    });
+  } else if (tls.post_quantum_kx === 'not_supported') {
+    out.push({
+      title: 'No post-quantum key exchange',
+      body: 'The server did not accept X25519MLKEM768 over TLS 1.3. Chrome and Firefox offer it by default; enabling it protects recorded traffic against a future quantum computer. It does not affect the grade.',
+      level: 'info',
+    });
+  }
+
   if (tls.cipher_preference === 'server') {
     out.push({
       title: 'Server enforces cipher preference',
@@ -155,7 +170,7 @@ function certificateHighlights(tls?: TLSReport): Highlight[] {
   if (/ECDSA|Ed25519/i.test(leaf.key_alg)) {
     out.push({
       title: 'Modern key algorithm',
-      body: `Leaf certificate uses ${leaf.key_alg} — smaller, faster handshakes than RSA.`,
+      body: `Leaf certificate uses ${keyLabel(leaf)} — smaller, faster handshakes than RSA.`,
       level: 'good',
     });
   }
@@ -176,6 +191,24 @@ function trustAndOcspHighlights(tls?: TLSReport): Highlight[] {
       body: `Chain trust: ${tls.chain_trust.replace(/_/g, ' ')}. The grade is capped at T.`,
       level: 'bad',
     });
+  }
+
+  const p256 = tls.p256_cas ?? [];
+  if (p256.length) {
+    const subject = `${p256.join(', ')} ${p256.length > 1 ? 'use' : 'uses'} an ECDSA P-256 key`;
+    out.push(
+      chromeDistrusts(tls)
+        ? {
+            title: 'Chrome distrusts this certificate chain',
+            body: `${subject}. Since 15 March 2027 Chrome blocks chains with a P-256 CA key behind a full-page error. Replace the certificate with one from a CA chain with P-384 or RSA keys; the grade is capped at T.`,
+            level: 'bad',
+          }
+        : {
+            title: 'Chrome will distrust this chain on 15 March 2027',
+            body: `${subject}. From that date Chrome blocks chains with a P-256 CA key behind a full-page error, and the grade drops to T. Replace the certificate with one from a CA chain with P-384 or RSA keys before then.`,
+            level: 'warn',
+          },
+    );
   }
 
   if (tls.chain_trust === 'incomplete') {

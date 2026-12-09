@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { deriveHighlights } from '../src/islands/report-highlights.ts';
+import { tlsGradeCap } from '../src/islands/report-grade.ts';
+import { isP256CA, keyLabel } from '../src/islands/report-keys.ts';
 import type { ScanResult, TLSReport, HeadersReport, ProtocolSupport } from '../src/islands/report-types.ts';
 
 function report(parts: Partial<ScanResult>): ScanResult {
@@ -89,4 +91,35 @@ test('OCSP highlights depend on whether the leaf lists an OCSP responder', () =>
   assert.deepEqual(ocsp({ ocsp_stapling: true, ocsp_status: 'good', ocsp_responder: true }).map((h) => h.level), ['good']);
   assert.deepEqual(ocsp({ ocsp_stapling: true, ocsp_status: 'responder_error', ocsp_responder: true }), []);
   assert.equal(deriveHighlights(report({ tls: tls(complete) })).some((h) => h.title === 'OCSP stapling not enabled'), false);
+});
+
+test('a P-256 CA warns before the distrust date and is blocking once the backend caps at T', () => {
+  const before = { ...tls(complete), chain_trust: 'trusted', p256_cas: ['WE1'] };
+  const warn = deriveHighlights(report({ tls: before })).find((h) => h.title.includes('Chrome'));
+  assert.equal(warn?.level, 'warn');
+  assert.match(warn?.body ?? '', /WE1 uses an ECDSA P-256 key/);
+  const after = deriveHighlights(report({ tls: { ...before, grade: 'T' } })).find((h) => h.title.includes('Chrome'));
+  assert.equal(after?.title, 'Chrome distrusts this certificate chain');
+  assert.equal(after?.level, 'bad');
+  assert.equal(tlsGradeCap({ ...before, grade: 'T', scores: { ...before.scores, final: 96 } }), 'Capped at T · Chrome distrusts a P-256 CA in the chain');
+  for (const p256_cas of [[], null, undefined]) {
+    assert.equal(deriveHighlights(report({ tls: { ...before, p256_cas } })).some((h) => h.title.includes('Chrome')), false);
+  }
+});
+
+test('post-quantum key exchange is praised when supported and noted when not', () => {
+  const base = { ...tls(complete), ciphers: [{ protocol: 'TLS 1.3', name: 'TLS_AES_128_GCM_SHA256', code: '0x1301', strength: 128, aead: true, pfs: true, level: 'good' as const }] };
+  const find = (post_quantum_kx: TLSReport['post_quantum_kx']) => deriveHighlights(report({ tls: { ...base, post_quantum_kx } })).find((h) => /post-quantum/i.test(h.title));
+  assert.equal(find('supported')?.level, 'good');
+  assert.equal(find('not_supported')?.level, 'info');
+  assert.equal(find(''), undefined);
+});
+
+test('key labels name the curve or RSA size and fall back for older reports', () => {
+  const cert = { step: 2, kind: 'Intermediate', cn: 'WE1', issuer: 'GTS Root R4', not_before: '', not_after: '', days_left: 100, key_alg: 'ECDSA', sig_alg: '', serial: '', sha256: '', san: [], revocation: '' };
+  assert.equal(keyLabel({ ...cert, key_curve: 'P-256', key_bits: 256 }), 'ECDSA P-256');
+  assert.equal(keyLabel({ ...cert, key_alg: 'RSA', key_bits: 2048 }), 'RSA 2048');
+  assert.equal(keyLabel(cert), 'ECDSA');
+  assert.equal(isP256CA({ ...cert, key_curve: 'P-256' }), true);
+  assert.equal(isP256CA({ ...cert, kind: 'Leaf', key_curve: 'P-256' }), false);
 });

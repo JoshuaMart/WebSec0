@@ -132,7 +132,7 @@ func testRootSelection(t *testing.T, mode string) {
 		{"wrong_hostname_no_fetch", []*x509.Certificate{leaf}, "other.example.test", unexpected, scan.ChainTrustHostnameMismatch},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := validateChain(t.Context(), tc.chain, tc.host, tc.fetch); got != tc.want {
+			if got, _ := validateChain(t.Context(), tc.chain, tc.host, tc.fetch); got != tc.want {
 				t.Errorf("got %s, want %s", got, tc.want)
 			}
 		})
