@@ -3,3 +3,4 @@
 overrides:
   esbuild: '>=0.28.1'
   devalue@<5.9.3: ^5.9.3
+  css-what@<8.1.0: ^8.1.0
