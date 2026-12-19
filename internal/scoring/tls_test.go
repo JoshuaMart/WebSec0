@@ -351,10 +351,10 @@ func TestTLSFinal_P256CADistrust(t *testing.T) {
 		at   time.Time
 		want scan.Grade
 	}{
-		{"before the distrust date", []string{"WE1"}, ChromeP256Distrust.Add(-time.Second), scan.GradeAPlus},
-		{"from the distrust date", []string{"WE1"}, ChromeP256Distrust, scan.GradeT},
-		{"no P-256 CA", []string{}, ChromeP256Distrust.AddDate(1, 0, 0), scan.GradeAPlus},
-		{"no chain", nil, ChromeP256Distrust.AddDate(1, 0, 0), scan.GradeAPlus},
+		{"before the distrust date", []string{"WE1"}, P256CADistrust.Add(-time.Second), scan.GradeAPlus},
+		{"from the distrust date", []string{"WE1"}, P256CADistrust, scan.GradeT},
+		{"no P-256 CA", []string{}, P256CADistrust.AddDate(1, 0, 0), scan.GradeAPlus},
+		{"no chain", nil, P256CADistrust.AddDate(1, 0, 0), scan.GradeAPlus},
 	}
 	for _, c := range cases {
 		r := strongTLS13()

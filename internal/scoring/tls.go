@@ -8,9 +8,11 @@ import (
 	"github.com/JoshuaMart/websec0/internal/scan"
 )
 
-// ChromeP256Distrust is when Chrome stops trusting certificate chains with
-// an ECDSA P-256 CA key (Chrome Root Program, announced 3 December 2026).
-var ChromeP256Distrust = time.Date(2027, time.March, 15, 0, 0, 0, 0, time.UTC)
+// P256CADistrust is when Chrome, Edge, Firefox and Apple platforms stop
+// trusting certificate chains with an ECDSA P-256 CA key (announced by the
+// Chrome Root Program on 3 December 2026, then by Microsoft, Mozilla and the
+// Apple Root Program).
+var P256CADistrust = time.Date(2027, time.March, 15, 0, 0, 0, 0, time.UTC)
 
 // TLSFinal grades t as of now. See TLSFinalAt.
 func TLSFinal(t *scan.TLSReport, h *scan.HeadersReport) (scan.TLSScores, scan.Grade) {
@@ -21,7 +23,7 @@ func TLSFinal(t *scan.TLSReport, h *scan.HeadersReport) (scan.TLSScores, scan.Gr
 // trust/protocol/cipher floors and finally enforces the strong-HSTS
 // requirement for A+. A nil HeadersReport caps the grade at A even when
 // the score would otherwise reach A+ (HSTS is unknown). at decides whether
-// Chrome's P-256 CA distrust is in force.
+// browsers' P-256 CA distrust is in force.
 //
 //	final = (cert × 0.30) + (((proto + kx + cipher) / 3) × 0.70)
 func TLSFinalAt(t *scan.TLSReport, h *scan.HeadersReport, at time.Time) (scan.TLSScores, scan.Grade) {
@@ -73,10 +75,10 @@ func trustFloor(trust scan.ChainTrust) scan.Grade {
 	return scan.GradeAPlus
 }
 
-// p256Floor caps the grade at T once Chrome no longer trusts chains with a
+// p256Floor caps the grade at T once browsers no longer trust chains with a
 // P-256 CA key. Before that date the finding is a warning only.
 func p256Floor(cas []string, at time.Time) scan.Grade {
-	if len(cas) > 0 && !at.Before(ChromeP256Distrust) {
+	if len(cas) > 0 && !at.Before(P256CADistrust) {
 		return scan.GradeT
 	}
 	return scan.GradeAPlus

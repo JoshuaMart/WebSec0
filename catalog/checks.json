@@ -138,11 +138,11 @@
       "category": "tls.chain",
       "title": "P-256 CA key in the certificate chain",
       "severity_when_fail": "warn",
-      "score_impact": "Caps TLS grade at T from 15 March 2027, when Chrome stops trusting the chain; a warning before",
+      "score_impact": "Caps TLS grade at T from 15 March 2027, when Chrome, Edge, Firefox and Safari stop trusting the chain; a warning before",
       "remediation": {
-        "summary": "Replace the certificate with one issued from a CA chain whose intermediates and root use P-384 or RSA keys. Your own certificate's key is not what triggers the distrust. With acme.sh, whose default CA issues ECDSA certificates from a P-256 intermediate, switch to Let's Encrypt and reissue. Behind a CDN, the provider chooses the edge certificate.",
+        "summary": "Replace the certificate with one issued from a CA chain whose intermediates and root use P-384 or RSA keys. Your own certificate's key is not what triggers the distrust. Let's Encrypt and ZeroSSL now issue ECDSA certificates from P-384 CAs, so with ACME a forced renewal is usually enough. Behind a CDN, the provider chooses the edge certificate.",
         "example_stack": "shell",
-        "example_snippet": "acme.sh --set-default-ca --server letsencrypt\nacme.sh --issue -d example.com -w /var/www/html --keylength ec-384 --force"
+        "example_snippet": "acme.sh --renew -d example.com --ecc --force"
       }
     },
     {

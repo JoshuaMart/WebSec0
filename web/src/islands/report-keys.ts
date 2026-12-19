@@ -1,4 +1,4 @@
-// Certificate key labels and Chrome's P-256 CA distrust, shared by the
+// Certificate key labels and the browsers' P-256 CA distrust, shared by the
 // report and its highlights.
 
 import type { Certificate, TLSReport } from './report-types.ts';
@@ -16,11 +16,11 @@ export function isP256CA(c: Certificate): boolean {
 }
 
 /**
- * Whether the backend applied Chrome's distrust (15 March 2027) to this
+ * Whether the backend applied the browsers' distrust (15 March 2027) to this
  * grade: a T grade on a chain that otherwise validates can only come from
  * the P-256 floor in internal/scoring/tls.go.
  */
-export function chromeDistrusts(tls?: TLSReport): boolean {
+export function browsersDistrust(tls?: TLSReport): boolean {
   return (
     !!tls?.p256_cas?.length &&
     tls.grade === 'T' &&
