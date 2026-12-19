@@ -84,7 +84,7 @@ type TLSReport struct {
 	CertificateChain []Certificate     `json:"certificate_chain"`
 	ChainTrust       ChainTrust        `json:"chain_trust"`
 	// P256CAs names the CA certificates with an ECDSA P-256 key on the
-	// chain. Chrome distrusts such chains from 15 March 2027. Empty when
+	// chain. Browsers distrust such chains from 15 March 2027. Empty when
 	// the chain has none; nil when no chain was captured.
 	P256CAs           []string          `json:"p256_cas"`
 	OCSPStapling      bool              `json:"ocsp_stapling"`

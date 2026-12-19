@@ -10,7 +10,7 @@ import {
   type Highlight,
 } from './report-highlights.ts';
 import { tlsGradeCap } from './report-grade.ts';
-import { chromeDistrusts, isP256CA, keyLabel } from './report-keys.ts';
+import { browsersDistrust, isP256CA, keyLabel } from './report-keys.ts';
 import { certificateSCTSummary, sctSummary } from './report-scts.ts';
 import type {
   Severity,
@@ -225,7 +225,7 @@ function Header({ data }: { data: ScanResult }) {
           {data.host}
           <TrustPill
             trust={data.tls?.chain_trust}
-            distrusted={chromeDistrusts(data.tls)}
+            distrusted={browsersDistrust(data.tls)}
           />
         </h1>
         <div class="h-meta">
@@ -282,7 +282,7 @@ function TrustPill({
     return (
       <span class="pill bad">
         <span class="dot" />
-        Distrusted by Chrome
+        Distrusted by browsers
       </span>
     );
   if (trust === 'no_chain')
@@ -348,7 +348,7 @@ export function GradePanel({ data }: { data: ScanResult }) {
           score={tlsScore}
           sub={
             data.tls
-              ? `${tlsScore}/100 · ${chromeDistrusts(data.tls) ? 'Distrusted by Chrome' : prettyTrust(data.tls.chain_trust)}`
+              ? `${tlsScore}/100 · ${browsersDistrust(data.tls) ? 'Distrusted by browsers' : prettyTrust(data.tls.chain_trust)}`
               : 'TLS assessment unavailable'
           }
           note={tlsCap && <span class="pill warn">{tlsCap}</span>}
@@ -772,8 +772,8 @@ export function TabPanel({
                 <div>
                   <dt>Certificate trust</dt>
                   <dd>
-                    {chromeDistrusts(data.tls)
-                      ? 'Distrusted by Chrome (P-256 CA key)'
+                    {browsersDistrust(data.tls)
+                      ? 'Distrusted by browsers (P-256 CA key)'
                       : prettyTrust(data.tls.chain_trust)}
                   </dd>
                 </div>
@@ -1091,7 +1091,7 @@ function CertificateTab({ chain }: { chain: Certificate[] }) {
                 </div>
                 <div class="cert-meta">
                   {isP256CA(c) ? (
-                    <span class="pill warn" title="Chrome distrusts P-256 CA keys from 15 March 2027">
+                    <span class="pill warn" title="Chrome, Edge, Firefox and Safari distrust P-256 CA keys from 15 March 2027">
                       <span class="dot" />
                       {keyLabel(c)}
                     </span>

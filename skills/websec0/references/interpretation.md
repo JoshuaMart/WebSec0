@@ -26,7 +26,8 @@ alphabet, best to worst: `A+ A B C D E F T`.
 `T` is reserved for certificate-trust failures (expired, self-signed,
 hostname mismatch, untrusted chain). It is ranked below `F` because the
 certificate could not be trusted. From 15 March 2027 it also applies to a
-chain with an ECDSA P-256 CA key, which Chrome stops trusting on that date.
+chain with an ECDSA P-256 CA key, which Chrome, Edge, Firefox and Safari stop
+trusting on that date.
 Other observations remain useful; `T` does not invalidate the report itself. An incomplete chain, where the server omits
 an intermediate that its certificate's AIA URL supplies, is not a trust
 failure: it caps the grade at B.
@@ -149,8 +150,8 @@ not recoverable), TLS A+ is unreachable even at a perfect score.
   reports; that means unknown, not absent. Informational only, like stapling.
 - `tls.p256_cas`: names of the CA certificates (intermediates,
   cross-certificates or root, never the leaf) with an ECDSA P-256 key on the
-  chain. The Chrome Root Program stops trusting such chains on 15 March 2027,
-  whatever the leaf's own key. WebSec0 reads the chains that verified,
+  chain. Chrome, Edge, Firefox and Apple platforms stop trusting such chains
+  on 15 March 2027, whatever the leaf's own key. WebSec0 reads the chains that verified,
   including a fetched missing intermediate: if one verified chain avoids
   P-256 CA keys the list is empty, otherwise it names the first chain's P-256
   CAs. Without a verified chain it inspects the served CA certificates. `[]`

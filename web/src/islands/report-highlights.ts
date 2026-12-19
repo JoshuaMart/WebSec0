@@ -6,7 +6,7 @@ import type {
   CustomFinding,
   ScanResult,
 } from './report-types.ts';
-import { chromeDistrusts, keyLabel } from './report-keys.ts';
+import { browsersDistrust, keyLabel } from './report-keys.ts';
 
 export function statusSev(status: Status): Severity {
   if (status === 'pass') return 'good';
@@ -197,15 +197,15 @@ function trustAndOcspHighlights(tls?: TLSReport): Highlight[] {
   if (p256.length) {
     const subject = `${p256.join(', ')} ${p256.length > 1 ? 'use' : 'uses'} an ECDSA P-256 key`;
     out.push(
-      chromeDistrusts(tls)
+      browsersDistrust(tls)
         ? {
-            title: 'Chrome distrusts this certificate chain',
-            body: `${subject}. Since 15 March 2027 Chrome blocks chains with a P-256 CA key behind a full-page error. Replace the certificate with one from a CA chain with P-384 or RSA keys; the grade is capped at T.`,
+            title: 'Browsers distrust this certificate chain',
+            body: `${subject}. Since 15 March 2027 Chrome, Edge, Firefox and Safari block chains with a P-256 CA key behind a full-page error. Replace the certificate with one from a CA chain with P-384 or RSA keys; the grade is capped at T.`,
             level: 'bad',
           }
         : {
-            title: 'Chrome will distrust this chain on 15 March 2027',
-            body: `${subject}. From that date Chrome blocks chains with a P-256 CA key behind a full-page error, and the grade drops to T. Replace the certificate with one from a CA chain with P-384 or RSA keys before then.`,
+            title: 'Browsers will distrust this chain on 15 March 2027',
+            body: `${subject}. From that date Chrome, Edge, Firefox and Safari block chains with a P-256 CA key behind a full-page error, and the grade drops to T. Replace the certificate with one from a CA chain with P-384 or RSA keys before then.`,
             level: 'warn',
           },
     );

@@ -95,15 +95,15 @@ test('OCSP highlights depend on whether the leaf lists an OCSP responder', () =>
 
 test('a P-256 CA warns before the distrust date and is blocking once the backend caps at T', () => {
   const before = { ...tls(complete), chain_trust: 'trusted', p256_cas: ['WE1'] };
-  const warn = deriveHighlights(report({ tls: before })).find((h) => h.title.includes('Chrome'));
+  const warn = deriveHighlights(report({ tls: before })).find((h) => h.title.includes('distrust'));
   assert.equal(warn?.level, 'warn');
   assert.match(warn?.body ?? '', /WE1 uses an ECDSA P-256 key/);
-  const after = deriveHighlights(report({ tls: { ...before, grade: 'T' } })).find((h) => h.title.includes('Chrome'));
-  assert.equal(after?.title, 'Chrome distrusts this certificate chain');
+  const after = deriveHighlights(report({ tls: { ...before, grade: 'T' } })).find((h) => h.title.includes('distrust'));
+  assert.equal(after?.title, 'Browsers distrust this certificate chain');
   assert.equal(after?.level, 'bad');
-  assert.equal(tlsGradeCap({ ...before, grade: 'T', scores: { ...before.scores, final: 96 } }), 'Capped at T · Chrome distrusts a P-256 CA in the chain');
+  assert.equal(tlsGradeCap({ ...before, grade: 'T', scores: { ...before.scores, final: 96 } }), 'Capped at T · Browsers distrust a P-256 CA in the chain');
   for (const p256_cas of [[], null, undefined]) {
-    assert.equal(deriveHighlights(report({ tls: { ...before, p256_cas } })).some((h) => h.title.includes('Chrome')), false);
+    assert.equal(deriveHighlights(report({ tls: { ...before, p256_cas } })).some((h) => h.title.includes('distrust')), false);
   }
 });
 

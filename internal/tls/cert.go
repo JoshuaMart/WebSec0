@@ -304,7 +304,7 @@ func isP256(c *x509.Certificate) bool {
 }
 
 // p256CAs names the CA certificates with an ECDSA P-256 key on the chain a
-// browser would use. Chrome stops trusting such chains on 15 March 2027,
+// browser would use. Browsers stop trusting such chains on 15 March 2027,
 // whether the key belongs to an intermediate, a cross-certificate or the
 // root. When verification produced paths, a path without a P-256 CA means a
 // client can avoid them, so the result is empty; otherwise the first path's
