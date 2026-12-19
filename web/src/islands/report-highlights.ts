@@ -293,7 +293,7 @@ const coreDescriptions: Record<string, { label: string; fix: string }> = {
   },
   'content-security-policy': {
     label: 'Content-Security-Policy',
-    fix: 'Review script-src and its default-src fallback to restrict inline scripts.',
+    fix: 'Restrict scripts with script-src or default-src, and allow inline scripts with nonces or hashes rather than unsafe-inline alone.',
   },
   'x-frame-options': {
     label: 'Clickjacking protection',

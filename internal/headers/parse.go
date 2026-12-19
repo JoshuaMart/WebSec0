@@ -7,6 +7,7 @@
 package headers
 
 import (
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -40,48 +41,85 @@ func ParseHSTS(s string) HSTSDirectives {
 	return out
 }
 
-// CSPInfo is the subset of CSP we use for scoring. We track unsafe-inline
-// in script-src (and default-src as a fallback when script-src is absent),
-// plus presence of frame-ancestors (covers X-Frame-Options).
+// CSPInfo is the subset of one CSP policy we use for scoring: whether
+// script-src and default-src are set, whether each allows all inline scripts,
+// and whether frame-ancestors is set (it covers X-Frame-Options).
 type CSPInfo struct {
 	HasScriptSrc        bool
-	ScriptUnsafeInline  bool
-	DefaultUnsafeInline bool
+	HasDefaultSrc       bool
+	ScriptUnsafeInline  bool // script-src allows all inline scripts
+	DefaultUnsafeInline bool // default-src allows all inline scripts
 	HasFrameAncestors   bool
 }
 
-// ParseCSP tokenises a Content-Security-Policy header value.
+// RestrictsScripts reports whether the policy has a rule for scripts at all.
+// Without script-src or default-src, browsers load and run any script.
+func (c CSPInfo) RestrictsScripts() bool {
+	return c.HasScriptSrc || c.HasDefaultSrc
+}
+
+// AllowsAllInlineScripts reports whether the directive browsers use for
+// scripts (script-src, or default-src when it is absent) lets every inline
+// script run.
+func (c CSPInfo) AllowsAllInlineScripts() bool {
+	if c.HasScriptSrc {
+		return c.ScriptUnsafeInline
+	}
+	return c.DefaultUnsafeInline
+}
+
+// ParseCSP tokenises one Content-Security-Policy policy: split a header on
+// commas first, as each comma-separated part is a separate policy. Directive
+// names are case-insensitive and, as in CSP Level 3 §2.2.1, a directive that
+// appears twice keeps its first value.
 func ParseCSP(s string) CSPInfo {
 	directives := map[string][]string{}
 	for _, d := range strings.Split(s, ";") {
-		d = strings.TrimSpace(d)
-		if d == "" {
+		parts := strings.Fields(d)
+		if len(parts) == 0 {
 			continue
 		}
-		parts := strings.Fields(d)
 		name := strings.ToLower(parts[0])
-		directives[name] = parts[1:]
+		if _, dup := directives[name]; !dup {
+			directives[name] = parts[1:]
+		}
 	}
 	info := CSPInfo{}
 	if vals, ok := directives["script-src"]; ok {
 		info.HasScriptSrc = true
-		for _, v := range vals {
-			if v == "'unsafe-inline'" {
-				info.ScriptUnsafeInline = true
-			}
-		}
+		info.ScriptUnsafeInline = allowsAllInlineScripts(vals)
 	}
 	if vals, ok := directives["default-src"]; ok {
-		for _, v := range vals {
-			if v == "'unsafe-inline'" {
-				info.DefaultUnsafeInline = true
-			}
-		}
+		info.HasDefaultSrc = true
+		info.DefaultUnsafeInline = allowsAllInlineScripts(vals)
 	}
 	if _, ok := directives["frame-ancestors"]; ok {
 		info.HasFrameAncestors = true
 	}
 	return info
+}
+
+// cspNonceOrHash matches the nonce-source and hash-source grammars of CSP
+// Level 3 §2.3.1, whose literals are case-insensitive.
+var cspNonceOrHash = regexp.MustCompile(`(?i)^'(?:nonce|sha256|sha384|sha512)-[A-Za-z0-9+/_-]+={0,2}'$`)
+
+// allowsAllInlineScripts follows CSP Level 3 §6.7.3.2 ("Does a source list
+// allow all inline behavior for type?") for scripts: 'unsafe-inline' allows
+// every inline script unless the same list has a nonce, a hash or
+// 'strict-dynamic', in which case browsers ignore it. Keeping
+// 'unsafe-inline' next to a nonce or hash is the recommended fallback for
+// browsers that predate CSP Level 2.
+func allowsAllInlineScripts(sources []string) bool {
+	unsafeInline := false
+	for _, src := range sources {
+		switch {
+		case cspNonceOrHash.MatchString(src), strings.EqualFold(src, "'strict-dynamic'"):
+			return false
+		case strings.EqualFold(src, "'unsafe-inline'"):
+			unsafeInline = true
+		}
+	}
+	return unsafeInline
 }
 
 // CookieInfo is the parsed form of a single Set-Cookie value. SameSite is
@@ -117,11 +155,17 @@ func ParseCookie(s string) CookieInfo {
 	return info
 }
 
+// serverVersion matches a version number in a Server value: digits around
+// a dot ("1.27", "Jetty(9.4.z)") or digits right after a slash and ending
+// the word ("nginx/1", "Apache/2.4"). Product names, node and region IDs
+// such as "AmazonS3", "envoy-lb7-prod", "BunnyCDN-FR1-1318" or
+// "ECS (dcb/7F84)" carry digits but no version, so they do not match.
+var serverVersion = regexp.MustCompile(`\d\.\d|/\d+\b`)
+
 // ServerLeaksVersion is a heuristic that returns true if the Server header
-// value contains a digit or a "/" — both strong signals that a software
-// name + version is being advertised (e.g., "nginx/1.27.1").
+// value advertises a software version (e.g., "nginx/1.27.1").
 func ServerLeaksVersion(s string) bool {
-	return strings.ContainsAny(s, "0123456789/")
+	return serverVersion.MatchString(s)
 }
 
 // IsACAOWildcard reports whether the Access-Control-Allow-Origin value is "*".

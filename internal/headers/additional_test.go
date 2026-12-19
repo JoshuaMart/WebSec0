@@ -15,6 +15,14 @@ func TestEvaluateAdditional_Server(t *testing.T) {
 			t.Errorf("expected warn, got %+v", out.Server)
 		}
 	})
+	t.Run("digits without a version", func(t *testing.T) {
+		for _, v := range []string{"AmazonS3", "envoy-lb7-prod", "BunnyCDN-FR1-1318", "Tengine/Aserver"} {
+			out := EvaluateAdditional(http.Header{"Server": []string{v}})
+			if out.Server == nil || out.Server.Status != scan.StatusInfo {
+				t.Errorf("%s: expected info, got %+v", v, out.Server)
+			}
+		}
+	})
 	t.Run("opaque server", func(t *testing.T) {
 		h := http.Header{"Server": []string{"cloudflare"}}
 		out := EvaluateAdditional(h)

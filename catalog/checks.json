@@ -392,7 +392,7 @@
       "severity_when_fail": "warn",
       "score_impact": "25/100 of the Headers score (the largest single weight)",
       "remediation": {
-        "summary": "Ship a strict CSP without unsafe-inline in script-src. Use nonces or hashes for inline scripts.",
+        "summary": "Ship a CSP that restricts scripts with script-src (or default-src as its fallback) and does not allow every inline script. A policy with no script rule, such as frame-ancestors alone, earns half the weight, as does unsafe-inline on its own. Allow inline scripts with nonces or hashes; unsafe-inline next to a nonce, a hash or strict-dynamic is ignored by browsers and passes.",
         "example_stack": "nginx",
         "example_snippet": "add_header Content-Security-Policy \"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none';\" always;"
       }
@@ -488,7 +488,7 @@
       "severity_when_fail": "warn",
       "score_impact": "-5 malus",
       "remediation": {
-        "summary": "Suppress the Server header (or replace its value) so attackers cannot fingerprint the running software.",
+        "summary": "Suppress the Server header (or replace its value) so attackers cannot fingerprint the running software. WebSec0 flags a value with a version number: digits around a dot (nginx 1.27) or digits after a slash (nginx/1). Product names and node IDs such as AmazonS3 or envoy-lb7-prod are not flagged.",
         "example_stack": "nginx",
         "example_snippet": "server_tokens off;\n# requires the headers-more module for full removal:\n# more_clear_headers Server;"
       }

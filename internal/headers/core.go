@@ -25,7 +25,7 @@ var CoreHeaderNames = []string{
 func EvaluateCore(h http.Header) map[string]scan.HeaderResult {
 	return map[string]scan.HeaderResult{
 		"strict-transport-security": evalHSTS(h.Get("Strict-Transport-Security")),
-		"content-security-policy":   evalCSP(h.Get("Content-Security-Policy")),
+		"content-security-policy":   evalCSP(h),
 		"x-frame-options":           evalXFO(h),
 		"x-content-type-options":    evalXCTO(h),
 		"referrer-policy":           evalReferrerPolicy(h),
@@ -47,18 +47,32 @@ func evalHSTS(v string) scan.HeaderResult {
 	return scan.HeaderResult{Present: true, Value: v, Status: scan.StatusPass}
 }
 
-func evalCSP(v string) scan.HeaderResult {
-	if v == "" {
+// evalCSP grades the enforced Content-Security-Policy: every header line
+// and every comma-separated policy in a line, as browsers enforce them all
+// and a script must pass each one. It passes when at least one policy
+// restricts scripts (script-src, or default-src as its fallback) without
+// allowing every inline script. 'unsafe-inline' next to a nonce, a hash or
+// 'strict-dynamic' does not allow them, as browsers ignore it (CSP Level 3
+// §6.7.3.2). Any other policy warns: one that allows all inline scripts, or
+// one with no script rule at all, such as frame-ancestors or
+// upgrade-insecure-requests alone, which browsers apply but which does
+// nothing against cross-site scripting.
+func evalCSP(h http.Header) scan.HeaderResult {
+	lines := h.Values("Content-Security-Policy")
+	raw := strings.Join(lines, ", ")
+	if strings.TrimSpace(raw) == "" {
 		return scan.HeaderResult{Present: false, Status: scan.StatusFail}
 	}
-	info := ParseCSP(v)
-	if info.ScriptUnsafeInline {
-		return scan.HeaderResult{Present: true, Value: v, Status: scan.StatusWarn}
+	res := scan.HeaderResult{Present: true, Value: raw, Status: scan.StatusWarn}
+	for _, line := range lines {
+		for _, policy := range strings.Split(line, ",") {
+			if p := ParseCSP(policy); p.RestrictsScripts() && !p.AllowsAllInlineScripts() {
+				res.Status = scan.StatusPass
+				return res
+			}
+		}
 	}
-	if !info.HasScriptSrc && info.DefaultUnsafeInline {
-		return scan.HeaderResult{Present: true, Value: v, Status: scan.StatusWarn}
-	}
-	return scan.HeaderResult{Present: true, Value: v, Status: scan.StatusPass}
+	return res
 }
 
 // evalXFO follows the HTML Standard's X-Frame-Options processing model. An

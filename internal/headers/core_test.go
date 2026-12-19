@@ -26,22 +26,93 @@ func TestEvalHSTS(t *testing.T) {
 	}
 }
 
+// Cases follow CSP Level 3: §6.7.3.2 for 'unsafe-inline' next to a nonce,
+// hash or 'strict-dynamic', §2.2.1 for duplicate directives, and §2.2.2 for
+// several policies in one response, each of which browsers enforce.
 func TestEvalCSP(t *testing.T) {
 	cases := []struct {
 		name   string
-		v      string
+		lines  []string
 		status scan.Status
+		value  string
 	}{
-		{"absent", "", scan.StatusFail},
-		{"safe", "default-src 'self'; script-src 'self'", scan.StatusPass},
-		{"unsafe-inline script", "script-src 'self' 'unsafe-inline'", scan.StatusWarn},
-		{"unsafe-inline default fallback", "default-src 'self' 'unsafe-inline'", scan.StatusWarn},
+		{"absent", nil, scan.StatusFail, ""},
+		{"blank header is absent", []string{" "}, scan.StatusFail, ""},
+		{"safe", []string{"default-src 'self'; script-src 'self'"}, scan.StatusPass, "default-src 'self'; script-src 'self'"},
+		{"default-src only", []string{"default-src 'self'"}, scan.StatusPass, "default-src 'self'"},
+		{"unsafe-inline in style-src only", []string{"style-src 'unsafe-inline'; script-src 'self'"}, scan.StatusPass, "style-src 'unsafe-inline'; script-src 'self'"},
+
+		// A policy with no script rule does nothing against XSS.
+		{"frame-ancestors alone", []string{"frame-ancestors 'self'"}, scan.StatusWarn, "frame-ancestors 'self'"},
+		{"upgrade-insecure-requests alone", []string{"upgrade-insecure-requests"}, scan.StatusWarn, "upgrade-insecure-requests"},
+		{"no script-src or default-src", []string{"object-src 'none'; base-uri 'self'; img-src *"}, scan.StatusWarn, "object-src 'none'; base-uri 'self'; img-src *"},
+		{"report-only directives alone", []string{"report-uri /csp; report-to csp"}, scan.StatusWarn, "report-uri /csp; report-to csp"},
+
+		// 'unsafe-inline' allows every inline script.
+		{"unsafe-inline script", []string{"script-src 'self' 'unsafe-inline'"}, scan.StatusWarn, "script-src 'self' 'unsafe-inline'"},
+		{"unsafe-inline default fallback", []string{"default-src 'self' 'unsafe-inline'"}, scan.StatusWarn, "default-src 'self' 'unsafe-inline'"},
+		{"unsafe-inline in any case", []string{"script-src 'self' 'UNSAFE-INLINE'"}, scan.StatusWarn, "script-src 'self' 'UNSAFE-INLINE'"},
+		{"script-src overrides a safe default-src", []string{"default-src 'self'; script-src 'unsafe-inline'"}, scan.StatusWarn, "default-src 'self'; script-src 'unsafe-inline'"},
+		{"nonce in default-src does not cover script-src", []string{"default-src 'nonce-abc123'; script-src 'unsafe-inline'"}, scan.StatusWarn, "default-src 'nonce-abc123'; script-src 'unsafe-inline'"},
+		{"empty nonce is not a nonce-source", []string{"script-src 'unsafe-inline' 'nonce-'"}, scan.StatusWarn, "script-src 'unsafe-inline' 'nonce-'"},
+		{"unknown hash algorithm is not a hash-source", []string{"script-src 'unsafe-inline' 'sha1-abc='"}, scan.StatusWarn, "script-src 'unsafe-inline' 'sha1-abc='"},
+
+		// Browsers ignore 'unsafe-inline' next to a nonce, a hash or 'strict-dynamic'.
+		{"unsafe-inline with nonce", []string{"script-src 'nonce-r4nd0m' 'unsafe-inline'"}, scan.StatusPass, "script-src 'nonce-r4nd0m' 'unsafe-inline'"},
+		{"unsafe-inline with sha256", []string{"script-src 'self' 'unsafe-inline' 'sha256-B2yPHKaXnvFWtRChIbabYmUBFZdVfKKXHbWtWidDVF8='"}, scan.StatusPass, "script-src 'self' 'unsafe-inline' 'sha256-B2yPHKaXnvFWtRChIbabYmUBFZdVfKKXHbWtWidDVF8='"},
+		{"unsafe-inline with sha384", []string{"script-src 'unsafe-inline' 'sha384-abc+/def'"}, scan.StatusPass, "script-src 'unsafe-inline' 'sha384-abc+/def'"},
+		{"unsafe-inline with sha512", []string{"script-src 'unsafe-inline' 'sha512-abc_-def=='"}, scan.StatusPass, "script-src 'unsafe-inline' 'sha512-abc_-def=='"},
+		{"unsafe-inline with strict-dynamic", []string{"script-src 'unsafe-inline' 'strict-dynamic' https:"}, scan.StatusPass, "script-src 'unsafe-inline' 'strict-dynamic' https:"},
+		{"nonce in any case", []string{"script-src 'unsafe-inline' 'NONCE-abc'"}, scan.StatusPass, "script-src 'unsafe-inline' 'NONCE-abc'"},
+		{"strict CSP with object-src and base-uri", []string{"script-src 'nonce-abc' 'strict-dynamic' https: 'unsafe-inline'; object-src 'none'; base-uri 'none'"}, scan.StatusPass, "script-src 'nonce-abc' 'strict-dynamic' https: 'unsafe-inline'; object-src 'none'; base-uri 'none'"},
+		{"unsafe-inline with nonce in default-src fallback", []string{"default-src 'self' 'unsafe-inline' 'nonce-abc'"}, scan.StatusPass, "default-src 'self' 'unsafe-inline' 'nonce-abc'"},
+
+		// The first of two identical directives wins.
+		{"duplicate script-src keeps the first", []string{"script-src 'self'; script-src 'unsafe-inline'"}, scan.StatusPass, "script-src 'self'; script-src 'unsafe-inline'"},
+		{"duplicate script-src in another case keeps the first", []string{"script-src 'unsafe-inline'; SCRIPT-SRC 'self'"}, scan.StatusWarn, "script-src 'unsafe-inline'; SCRIPT-SRC 'self'"},
+
+		// Every policy is enforced: one that restricts scripts is enough.
+		{"script rule in a second line", []string{"frame-ancestors 'self'", "script-src 'self'"}, scan.StatusPass, "frame-ancestors 'self', script-src 'self'"},
+		{"script rule in a second comma-separated policy", []string{"frame-ancestors 'self', default-src 'self'"}, scan.StatusPass, "frame-ancestors 'self', default-src 'self'"},
+		{"unsafe-inline in one line, nonce policy in another", []string{"script-src 'unsafe-inline'", "script-src 'nonce-abc'"}, scan.StatusPass, "script-src 'unsafe-inline', script-src 'nonce-abc'"},
+		{"no line restricts scripts", []string{"frame-ancestors 'none'", "upgrade-insecure-requests"}, scan.StatusWarn, "frame-ancestors 'none', upgrade-insecure-requests"},
+		{"every line allows inline scripts", []string{"script-src 'unsafe-inline'", "default-src * 'unsafe-inline'"}, scan.StatusWarn, "script-src 'unsafe-inline', default-src * 'unsafe-inline'"},
 	}
 	for _, c := range cases {
-		got := evalCSP(c.v)
+		h := http.Header{}
+		for _, v := range c.lines {
+			h.Add("Content-Security-Policy", v)
+		}
+		got := evalCSP(h)
 		if got.Status != c.status {
 			t.Errorf("%s: got %s, want %s", c.name, got.Status, c.status)
 		}
+		if got.Value != c.value || got.Present != (c.value != "") {
+			t.Errorf("%s: got present=%v value=%q, want value %q", c.name, got.Present, got.Value, c.value)
+		}
+	}
+}
+
+// A CSP with only frame-ancestors still covers X-Frame-Options, but earns
+// half the CSP weight because it does not restrict scripts.
+func TestEvaluateCore_FrameAncestorsOnlyCSP(t *testing.T) {
+	h := http.Header{}
+	h.Set("Content-Security-Policy", "frame-ancestors 'self'")
+	core := EvaluateCore(h)
+	if got := core["content-security-policy"].Status; got != scan.StatusWarn {
+		t.Errorf("CSP: got %s, want warn", got)
+	}
+	if got := core["x-frame-options"].Status; got != scan.StatusPass {
+		t.Errorf("XFO: got %s, want pass", got)
+	}
+}
+
+// Report-only policies are not enforced and are not graded.
+func TestEvalCSP_ReportOnlyIgnored(t *testing.T) {
+	h := http.Header{}
+	h.Set("Content-Security-Policy-Report-Only", "script-src 'self'")
+	if got := evalCSP(h); got.Status != scan.StatusFail || got.Present {
+		t.Errorf("got %+v, want an absent fail", got)
 	}
 }
 
