@@ -36,33 +36,50 @@ func TestParseHSTS(t *testing.T) {
 }
 
 func TestParseCSP(t *testing.T) {
-	t.Run("explicit script-src", func(t *testing.T) {
-		got := ParseCSP("default-src 'self'; script-src 'self' 'unsafe-inline'")
-		if !got.HasScriptSrc || !got.ScriptUnsafeInline {
-			t.Errorf("expected ScriptSrc with unsafe-inline, got %+v", got)
+	cases := []struct {
+		in   string
+		want CSPInfo
+	}{
+		{"default-src 'self'; script-src 'self' 'unsafe-inline'", CSPInfo{HasScriptSrc: true, HasDefaultSrc: true, ScriptUnsafeInline: true}},
+		{"default-src 'self' 'unsafe-inline'", CSPInfo{HasDefaultSrc: true, DefaultUnsafeInline: true}},
+		{"default-src 'self'; frame-ancestors 'none'", CSPInfo{HasDefaultSrc: true, HasFrameAncestors: true}},
+		{"default-src 'self'; script-src 'self' https://cdn.example.com", CSPInfo{HasScriptSrc: true, HasDefaultSrc: true}},
+		{"script-src 'nonce-abc' 'unsafe-inline'", CSPInfo{HasScriptSrc: true}},
+		{"script-src 'unsafe-inline' 'sha256-abc='", CSPInfo{HasScriptSrc: true}},
+		{"script-src 'unsafe-inline' 'strict-dynamic'", CSPInfo{HasScriptSrc: true}},
+		{"default-src 'unsafe-inline' 'nonce-abc'", CSPInfo{HasDefaultSrc: true}},
+		{"script-src 'self'; script-src 'unsafe-inline'", CSPInfo{HasScriptSrc: true}},
+		{"Script-Src 'unsafe-inline'", CSPInfo{HasScriptSrc: true, ScriptUnsafeInline: true}},
+		{"frame-ancestors 'self'", CSPInfo{HasFrameAncestors: true}},
+		{" ; ;upgrade-insecure-requests;", CSPInfo{}},
+		{"", CSPInfo{}},
+	}
+	for _, c := range cases {
+		if got := ParseCSP(c.in); got != c.want {
+			t.Errorf("ParseCSP(%q) = %+v, want %+v", c.in, got, c.want)
 		}
-	})
-	t.Run("fallback to default-src", func(t *testing.T) {
-		got := ParseCSP("default-src 'self' 'unsafe-inline'")
-		if got.HasScriptSrc {
-			t.Error("HasScriptSrc should be false")
+	}
+}
+
+func TestCSPInfoScripts(t *testing.T) {
+	cases := []struct {
+		in               string
+		restricts, allow bool
+	}{
+		{"frame-ancestors 'self'", false, false},
+		{"script-src 'self'", true, false},
+		{"default-src 'self'", true, false},
+		{"default-src 'unsafe-inline'", true, true},
+		{"default-src 'unsafe-inline'; script-src 'self'", true, false},
+		{"default-src 'self'; script-src 'unsafe-inline'", true, true},
+	}
+	for _, c := range cases {
+		p := ParseCSP(c.in)
+		if p.RestrictsScripts() != c.restricts || p.AllowsAllInlineScripts() != c.allow {
+			t.Errorf("%q: RestrictsScripts=%v AllowsAllInlineScripts=%v, want %v %v",
+				c.in, p.RestrictsScripts(), p.AllowsAllInlineScripts(), c.restricts, c.allow)
 		}
-		if !got.DefaultUnsafeInline {
-			t.Error("DefaultUnsafeInline should be true")
-		}
-	})
-	t.Run("frame-ancestors", func(t *testing.T) {
-		got := ParseCSP("default-src 'self'; frame-ancestors 'none'")
-		if !got.HasFrameAncestors {
-			t.Error("HasFrameAncestors should be true")
-		}
-	})
-	t.Run("safe csp", func(t *testing.T) {
-		got := ParseCSP("default-src 'self'; script-src 'self' https://cdn.example.com")
-		if got.ScriptUnsafeInline || got.DefaultUnsafeInline {
-			t.Errorf("safe CSP misclassified: %+v", got)
-		}
-	})
+	}
 }
 
 func TestParseCookie(t *testing.T) {
@@ -90,12 +107,28 @@ func TestParseCookie(t *testing.T) {
 
 func TestServerLeaksVersion(t *testing.T) {
 	cases := map[string]bool{
-		"nginx/1.27.1":       true,
-		"Apache/2.4.52":      true,
-		"nginx":              false,
-		"cloudflare":         false,
-		"Microsoft-IIS/10.0": true,
-		"":                   false,
+		"nginx/1.27.1":                          true,
+		"Apache/2.4.52":                         true,
+		"Apache/2.4.62 (Debian)":                true,
+		"Apache/2":                              true, // ServerTokens Major
+		"nginx/1":                               true,
+		"Microsoft-IIS/10.0":                    true,
+		"Microsoft-HTTPAPI/2.0":                 true,
+		"openresty/1.21.4.1":                    true,
+		"Werkzeug/3.0.1 Python/3.12.2":          true,
+		"Jetty(9.4.z-SNAPSHOT)":                 true,
+		"nginx 1.27":                            true,
+		"Apache/2.4.41 (Ubuntu) OpenSSL/1.1.1f": true,
+		"nginx":                                 false,
+		"cloudflare":                            false,
+		"AmazonS3":                              false,
+		"envoy-lb7-prod":                        false,
+		"BunnyCDN-FR1-1318":                     false,
+		"Tengine/Aserver":                       false,
+		"ECS (dcb/7F84)":                        false,
+		"gws":                                   false,
+		"Apache":                                false,
+		"":                                      false,
 	}
 	for in, want := range cases {
 		if got := ServerLeaksVersion(in); got != want {

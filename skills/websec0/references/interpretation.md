@@ -85,7 +85,19 @@ The score starts at the weighted sum of six core headers:
 | `x-content-type-options`     | 10     |
 
 Each header contributes its full weight on `pass`, half rounded down on `warn`,
-zero on `fail`. Then bonuses and maluses adjust the score:
+zero on `fail`.
+
+`content-security-policy` reads every enforced policy (each header line and
+each comma-separated policy; `Content-Security-Policy-Report-Only` is
+ignored). It passes when at least one policy sets `script-src`, or
+`default-src` as its fallback, without allowing every inline script. It warns
+when the only policies allow every inline script with `'unsafe-inline'`, or
+set no script rule at all (for example `frame-ancestors 'self'` or
+`upgrade-insecure-requests` alone). `'unsafe-inline'` next to a nonce, a hash
+or `'strict-dynamic'` is ignored by browsers (CSP Level 3 §6.7.3.2) and
+passes. Its `value` joins every header line with `, `.
+
+Then bonuses and maluses adjust the score:
 
 | Signal                                              | Δ score              |
 |-----------------------------------------------------|----------------------|
@@ -97,6 +109,11 @@ zero on `fail`. Then bonuses and maluses adjust the score:
 | Each `Set-Cookie` without `SameSite`                | −3                   |
 | Session-like cookie (`session`/`auth`/`token`/…) without `HttpOnly` | −3   |
 | `Access-Control-Allow-Origin: *`                    | −10                  |
+
+The `Server` malus applies when the value contains a version number: digits
+around a dot (`nginx 1.27`, `Jetty(9.4.z)`) or digits after a slash that end
+the word (`nginx/1`, `Apache/2.4.62`). Values with digits but no version,
+such as `AmazonS3`, `envoy-lb7-prod` or `BunnyCDN-FR1-1318`, report `info`.
 
 Result clamped to `[0, 100]`. Thresholds: A+ ≥ 95, A ≥ 85, B ≥ 70,
 C ≥ 55, D ≥ 40, E ≥ 25, else F.
