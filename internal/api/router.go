@@ -48,6 +48,7 @@ func NewRouter(d Deps) *chi.Mux {
 	r.Use(middleware.Recoverer)
 	r.Use(slogRequestLogger(logger))
 	r.Use(securityHeaders)
+	r.Use(apiNoIndex)
 
 	ipLimiter := safehttp.NewLimiter(d.Config.History.RateLimit.PerIP.Count, d.Config.History.RateLimit.PerIP.Period)
 	hostLimiter := safehttp.NewLimiter(d.Config.History.RateLimit.PerHost.Count, d.Config.History.RateLimit.PerHost.Period)

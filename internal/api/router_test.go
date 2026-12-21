@@ -345,3 +345,25 @@ func TestClientIP_GroupsIPv6By64(t *testing.T) {
 		}
 	}
 }
+
+func TestRouter_APIResponsesAreNoIndex(t *testing.T) {
+	srv := newTestServer(t, &fakeScanner{})
+	for _, path := range []string{"/api/v1/checks", "/api/v1/nope"} {
+		resp, err := http.Get(srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if got := resp.Header.Get("X-Robots-Tag"); got != "noindex" {
+			t.Errorf("GET %s: X-Robots-Tag = %q, want noindex", path, got)
+		}
+	}
+	resp, err := http.Get(srv.URL + "/apidocs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if got := resp.Header.Get("X-Robots-Tag"); got != "" {
+		t.Errorf("GET /apidocs: X-Robots-Tag = %q, want none", got)
+	}
+}
