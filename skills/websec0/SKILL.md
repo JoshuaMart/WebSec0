@@ -42,6 +42,8 @@ API documentation; keep payload descriptions aligned with the implementation.
 
 1. Identify the report's host, port, scan time and completeness. If
    `headers.probed_host` is present, attribute the HTTP observations to it.
+   If `headers.status_code` is not 2xx or `headers.off_host_redirect` is true,
+   say that the Headers grade may not describe the home page.
 2. Preserve absent, unavailable and unassessed states. An omitted section,
    `probe: "aborted"` or an incomplete DNS audit cannot establish a passing result.
 3. Explain returned grades and findings within their scope. TLS weaknesses are

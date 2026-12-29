@@ -247,8 +247,16 @@ type VulnerabilityFinding struct {
 // XCTO, Referrer-Policy, Permissions-Policy); Additional carries the
 // bonus/malus signals (COOP/COEP/CORP, Server, Set-Cookie, ACAO).
 type HeadersReport struct {
-	Grade      Grade                   `json:"grade"`
-	Score      int                     `json:"score"`
+	Grade Grade `json:"grade"`
+	Score int   `json:"score"`
+	// StatusCode is the HTTP status of the graded response: the last one
+	// received, after same-host redirects and any www-sibling re-probe.
+	// It does not affect the score.
+	StatusCode int `json:"status_code"`
+	// OffHostRedirect is true when the graded response is itself a redirect
+	// to another host, which the scan did not follow.
+	OffHostRedirect bool `json:"off_host_redirect"`
+
 	Core       map[string]HeaderResult `json:"core"`
 	Additional AdditionalHeaders       `json:"additional"`
 	// ProbedHost names the host whose response actually populated this

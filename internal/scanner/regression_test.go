@@ -202,3 +202,64 @@ func TestRun_ScanBudgetIncludesResolution(t *testing.T) {
 		t.Fatal("resolution ignored the scan budget")
 	}
 }
+
+type siblingResolver struct {
+	target *safehttp.Target
+	err    error
+}
+
+func (r siblingResolver) Resolve(_ context.Context, v *safehttp.Validated) (*safehttp.Target, error) {
+	if r.err != nil {
+		return nil, r.err
+	}
+	return safehttp.NewTarget(v.Scheme, v.Host, v.Port, r.target.IP)
+}
+
+// The recorded status must describe the response that was graded, not the
+// first redirect that led to it.
+func TestRunProbes_StatusDescribesGradedResponse(t *testing.T) {
+	const apexRedirect = "https://www.example.test/"
+	for _, tc := range []struct {
+		name         string
+		apexLocation string
+		wwwStatus    int
+		wwwLocation  string
+		resolveErr   error
+		wantStatus   int
+		wantOffHost  bool
+		wantProbed   string
+	}{
+		{"sibling 200", apexRedirect, http.StatusOK, "", nil, http.StatusOK, false, "www.example.test"},
+		{"sibling 403", apexRedirect, http.StatusForbidden, "", nil, http.StatusForbidden, false, "www.example.test"},
+		{"sibling redirects off-host", apexRedirect, http.StatusFound, "https://other.test/", nil, http.StatusFound, true, "www.example.test"},
+		{"sibling unavailable", apexRedirect, http.StatusOK, "", errors.New("no address"), http.StatusMovedPermanently, true, ""},
+		{"other host", "https://other.test/", http.StatusOK, "", nil, http.StatusMovedPermanently, true, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.TLS.ServerName != "www.example.test" {
+					w.Header().Set("Location", tc.apexLocation)
+					w.WriteHeader(http.StatusMovedPermanently)
+					return
+				}
+				if tc.wwwLocation != "" {
+					w.Header().Set("Location", tc.wwwLocation)
+				}
+				w.WriteHeader(tc.wwwStatus)
+			}))
+			defer srv.Close()
+			target := targetFor(t, srv)
+			s := New(config.Defaults())
+			s.resolver = siblingResolver{target: target, err: tc.resolveErr}
+
+			got := s.runProbes(context.Background(), target).Headers
+			if got == nil {
+				t.Fatal("missing headers report")
+			}
+			if got.StatusCode != tc.wantStatus || got.OffHostRedirect != tc.wantOffHost || got.ProbedHost != tc.wantProbed {
+				t.Errorf("got status %d off-host %v probed %q, want %d %v %q",
+					got.StatusCode, got.OffHostRedirect, got.ProbedHost, tc.wantStatus, tc.wantOffHost, tc.wantProbed)
+			}
+		})
+	}
+}

@@ -89,6 +89,10 @@ export type TLSReport = {
 export type HeadersReport = {
   grade: Grade;
   score: number;
+  /** HTTP status of the graded response. Absent: an older report. */
+  status_code?: number;
+  /** The graded response redirects to another host, which was not followed. */
+  off_host_redirect?: boolean;
   core: Record<string, HeaderResult>;
   additional: {
     server?: HeaderResult;

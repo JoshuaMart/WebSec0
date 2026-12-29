@@ -95,7 +95,9 @@ flowchart LR
 2. **Probes run in parallel** within a 30-second budget. A typical scan takes
    about 10 seconds.
 3. **The report** gives two independent grades, TLS and headers, and lists
-   each finding with how to fix it. Reports stay available by link for 24
+   each finding with how to fix it. The headers grade is for the response the
+   scanner received. If that was an error page or a redirect to another host,
+   the report shows its HTTP status. Reports stay available by link for 24
    hours by default and are only listed publicly if the user opts in.
 
 ## Configuration
