@@ -218,6 +218,20 @@ not recoverable), TLS A+ is unreachable even at a perfect score.
   `www` sibling redirect (e.g. `cloudflare.com` → `www.cloudflare.com`).
   When present, the headers in the report come from that sibling, not
   from the originally submitted host.
+- `headers.status_code` (integer): HTTP status of the graded response, which is
+  the last one received after same-host redirects and any `www` sibling
+  retry. It does not affect the score. WebSec0 grades whatever response it
+  gets, so with a status outside 200–299 (a 403 or 429 refusing the scanner,
+  a 404, a bot challenge) the grade may not describe the home page that browsers
+  receive. State the status next to the grade, and do not present missing
+  headers as confirmed on the home page. A 200 does not prove the page is
+  the usual one: some challenges are served with it. Absent in older
+  reports; that means unknown, not 200.
+- `headers.off_host_redirect` (bool): `true` when the graded response redirects
+  to another host. WebSec0 does not follow such a redirect, except to a `www`
+  sibling, so the headers and grade are those of the 3xx response. To assess
+  the destination, scan that host if the user's request covers it. It is
+  also `true` when a `www` sibling could not be probed. Absent in older reports.
 
 ## Custom fields
 

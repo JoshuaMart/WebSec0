@@ -128,6 +128,11 @@ Return the most recent scans submitted with `list_in_history: true`.
 `tls`, `headers`, `custom` and `email` are independent. A probe failure on one
 does not invalidate the others.
 
+`headers.status_code` is the HTTP status of the target's graded response, not of
+the API call. `headers.off_host_redirect` is `true` when that response redirects
+to another host. Neither changes the score. Check both before relying on the
+Headers grade: see [Headers fields](interpretation.md#headers-fields).
+
 The example shows field layout, not literal nested schemas. `tls`, `headers`,
 `custom` and `email` may be omitted. See the skill's interpretation and email
 references for their fields and limits. A successful HTTP response does not

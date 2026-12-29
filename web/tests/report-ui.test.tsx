@@ -293,3 +293,41 @@ test('offered legacy protocols are flagged with their grade cap', () => {
   assert.match(html, /<span class="pill warn"><span class="dot"><\/span>Offered/);
   assert.match(html, /remove the C cap/);
 });
+
+test('a grade from an unexpected response says so', () => {
+  const withResponse = (response: Partial<ScanResult['headers']>) => {
+    const data = {
+      ...reportFixture,
+      headers: { ...reportFixture.headers!, ...response },
+    };
+    return {
+      tab: render(<TabPanel id="headers" data={data} />),
+      grade: render(<GradePanel data={data} />),
+    };
+  };
+
+  for (const response of [{}, { status_code: 200, off_host_redirect: false }]) {
+    const { tab, grade } = withResponse(response);
+    assert.doesNotMatch(tab, /Graded response|may not describe/);
+    assert.match(grade, /75\/100<\/div>/);
+  }
+
+  const forbidden = withResponse({ status_code: 403, off_host_redirect: false });
+  assert.match(forbidden.tab, /<span class="pill warn">HTTP 403<\/span>/);
+  assert.match(forbidden.tab, /The site answered the scanner with HTTP 403\./);
+  assert.match(forbidden.tab, /may not describe the home page/);
+  assert.match(forbidden.grade, /75\/100 · HTTP 403 response/);
+  assert.match(forbidden.grade, /Grade B/);
+
+  const sibling = withResponse({
+    status_code: 429,
+    off_host_redirect: false,
+    probed_host: 'www.example.test',
+  });
+  assert.match(sibling.tab, /www\.example\.test answered the scanner with HTTP 429/);
+  assert.match(sibling.grade, /via www\.example\.test · HTTP 429 response/);
+
+  const redirect = withResponse({ status_code: 301, off_host_redirect: true });
+  assert.match(redirect.tab, /The site redirected the scanner to another host/);
+  assert.match(redirect.tab, /may not describe the home page/);
+});

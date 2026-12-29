@@ -90,11 +90,11 @@ func TestFetch_CapturesMultipleSetCookie(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	h, _, err := Fetch(context.Background(), makeTarget(t, srv), Options{FollowRedirects: true, MaxRedirects: 3})
+	resp, err := Fetch(context.Background(), makeTarget(t, srv), Options{FollowRedirects: true, MaxRedirects: 3})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := len(h.Values("Set-Cookie")); got != 2 {
+	if got := len(resp.Header.Values("Set-Cookie")); got != 2 {
 		t.Errorf("expected 2 Set-Cookie values, got %d", got)
 	}
 }
@@ -150,14 +150,14 @@ func TestFetch_OffHostRedirect_ReturnsPartialHeaders(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	h, redirect, err := Fetch(context.Background(), makeTarget(t, srv), Options{FollowRedirects: true, MaxRedirects: 3})
+	resp, err := Fetch(context.Background(), makeTarget(t, srv), Options{FollowRedirects: true, MaxRedirects: 3})
 	if err != nil {
 		t.Fatalf("Fetch should swallow off-host rejection, got err=%v", err)
 	}
-	if redirect == nil || redirect.Location != "https://www.example.test/" {
-		t.Errorf("redirect: got %+v, want https://www.example.test/", redirect)
+	if resp.Redirect == nil || resp.Redirect.Location != "https://www.example.test/" {
+		t.Errorf("redirect: got %+v, want https://www.example.test/", resp.Redirect)
 	}
-	if got := h.Get("Strict-Transport-Security"); got == "" {
+	if got := resp.Header.Get("Strict-Transport-Security"); got == "" {
 		t.Errorf("HSTS from 3xx should be captured, got empty")
 	}
 }
@@ -186,15 +186,63 @@ func TestFetch_RedirectBudgets(t *testing.T) {
 		{"three", Options{true, 3}, true, 1, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, redirect, err := Fetch(context.Background(), makeTarget(t, srv), tc.opts)
+			resp, err := Fetch(context.Background(), makeTarget(t, srv), tc.opts)
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("err=%v", err)
 			}
+			if err != nil {
+				return
+			}
+			redirect := resp.Redirect
 			if (redirect != nil) != tc.wantRedirect {
 				t.Fatalf("redirect=%+v", redirect)
 			}
 			if redirect != nil && redirect.Remaining != tc.remaining {
 				t.Fatalf("remaining=%d", redirect.Remaining)
+			}
+		})
+	}
+}
+
+func TestProbe_RecordsGradedResponse(t *testing.T) {
+	follow := Options{FollowRedirects: true, MaxRedirects: 3}
+	for _, tc := range []struct {
+		name        string
+		status      int
+		location    string
+		opts        Options
+		wantStatus  int
+		wantOffHost bool
+	}{
+		{"200", http.StatusOK, "", follow, http.StatusOK, false},
+		{"403", http.StatusForbidden, "", follow, http.StatusForbidden, false},
+		{"same-host redirect", http.StatusFound, "/final", follow, http.StatusTeapot, false},
+		{"same-host redirect not followed", http.StatusFound, "/final", Options{}, http.StatusFound, false},
+		{"off-host redirect", http.StatusMovedPermanently, "https://other.test/", follow, http.StatusMovedPermanently, true},
+		{"off-host redirect not followed", http.StatusFound, "https://other.test/", Options{}, http.StatusFound, true},
+		{"redirect without location", http.StatusFound, "", follow, http.StatusFound, false},
+		{"location on a 200", http.StatusOK, "https://other.test/", follow, http.StatusOK, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == "/final" {
+					w.WriteHeader(http.StatusTeapot)
+					return
+				}
+				if tc.location != "" {
+					w.Header().Set("Location", tc.location)
+				}
+				w.WriteHeader(tc.status)
+			}))
+			defer srv.Close()
+
+			report, _, err := Probe(context.Background(), makeTarget(t, srv), tc.opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if report.StatusCode != tc.wantStatus || report.OffHostRedirect != tc.wantOffHost {
+				t.Errorf("got status %d off-host %v, want %d %v",
+					report.StatusCode, report.OffHostRedirect, tc.wantStatus, tc.wantOffHost)
 			}
 		})
 	}

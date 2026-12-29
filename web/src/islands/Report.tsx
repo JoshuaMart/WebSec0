@@ -192,6 +192,31 @@ function PartialScanNotice({ tls }: { tls?: TLSReport }) {
   );
 }
 
+// The status to flag when the graded response may not be the home page. Older
+// reports have no status_code and get no notice.
+function unexpectedStatus(headers?: HeadersReport): number | undefined {
+  const status = headers?.status_code;
+  if (!status) return undefined;
+  const ok = status >= 200 && status < 300;
+  return ok && !headers.off_host_redirect ? undefined : status;
+}
+
+function ResponseNotice({ headers }: { headers: HeadersReport }) {
+  const status = unexpectedStatus(headers);
+  if (!status) return null;
+  return (
+    <aside class="partial-notice" aria-label="Graded response">
+      <span class="pill warn">HTTP {status}</span>
+      <p>
+        {headers.probed_host || 'The site'}{' '}
+        {headers.off_host_redirect
+          ? 'redirected the scanner to another host. This grade is for the redirect itself, not for the page it leads to, so the grade may not describe the home page.'
+          : `answered the scanner with HTTP ${status}. This grade is for that response. Browsers may receive a different page, so the grade may not describe the home page.`}
+      </p>
+    </aside>
+  );
+}
+
 // ────────────────────────────────────────────────────────────────────────────
 // Header + grade panel
 
@@ -339,6 +364,7 @@ export function GradePanel({ data }: { data: ScanResult }) {
   const core = Object.entries(data.headers?.core ?? {});
   const failed = core.filter(([, r]) => r.status === 'fail').length;
   const reviewed = core.filter(([, r]) => r.status === 'warn').length;
+  const status = unexpectedStatus(data.headers);
   return (
     <div class="grade-panel grade-panel-two">
       <div class="grade-cell">
@@ -384,9 +410,13 @@ export function GradePanel({ data }: { data: ScanResult }) {
           sub={
             !data.headers
               ? 'HTTP headers assessment unavailable'
-              : data.headers.probed_host
-                ? `${headersScore}/100 · via ${data.headers.probed_host}`
-                : `${headersScore}/100`
+              : [
+                  `${headersScore}/100`,
+                  data.headers.probed_host && `via ${data.headers.probed_host}`,
+                  status && `HTTP ${status} response`,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')
           }
           note={
             failed ? (
@@ -1441,6 +1471,7 @@ function HeadersTab({ headers }: { headers?: HeadersReport }) {
   if (!headers) return <EmptyCard message="Headers probe did not complete." />;
   return (
     <div class="section">
+      <ResponseNotice headers={headers} />
       <div class="card">
         <div class="card-head">
           <h3>Core headers</h3>
